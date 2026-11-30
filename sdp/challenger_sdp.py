@@ -1,6 +1,8 @@
 import math
 import numpy as np
 
+from scipy.fft import next_fast_len
+from scipy.special import lambertw
 from sdp import pocketfft_r2c_c2r_sdp
 
 # _duccfft replaced _pocketfft in scipy 1.18
@@ -8,6 +10,42 @@ try:
     from scipy.fft._duccfft.basic import c2r, r2c
 except ModuleNotFoundError:  # pragma: no cover
     from scipy.fft._pocketfft.basic import c2r, r2c
+
+
+def _optimize_oa_cir_size(m, n):
+    """
+    Compute a potentially-optimized value for the size of
+    circular convolution in overlap-add
+
+    Parameters
+    ----------
+    m : int
+        The length of query
+
+    n : int
+        The length of time series
+
+    Returns
+    -------
+    out : int
+        The size of chunk in overlap-add
+    """
+    N = -(m - 1) * lambertw(-1 / (2 * (m - 1) * math.e), k=-1).real
+    N = next_fast_len(math.ceil(N), real=True)
+
+    # For the computed N, we measure the number of chunks,
+    # and recompute N to obtain smaller `N` if possible
+    # Example:
+    # n = 100
+    # m = 6
+    # N = 45
+    # chunk_size = N - (m-1) = 40
+    # n_chunk = ceil(n/chunk_size) = 3
+    # N = ceil(n/n_chunk) + m - 1 = 39
+    # next_fast_len(40, real=True) = 40
+    # 40 is smaller than 45, the original N
+    n_chunks = math.ceil(n / (N - (m - 1)))
+    return next_fast_len(math.ceil(n / n_chunks) + (m - 1), real=True)
 
 
 def _valid_oaconvolve(Q, T, chunk_size):
@@ -43,8 +81,9 @@ def _valid_oaconvolve(Q, T, chunk_size):
 
     # Zero-pad T so the last chunk is full-sized, then view it as
     # (num_chunks, chunk_size). This padding only makes the chunks equal-sized;
-    T_padded = np.zeros(next_divisble_n, dtype=np.float64)
+    T_padded = np.empty(next_divisble_n, dtype=np.float64)
     T_padded[:n] = T
+    T_padded[n:] = 0.0
     chunks = T_padded.reshape(num_chunks, chunk_size)
 
     # Linear conv of a chunk (of length `chunk_size`) with Q (of length `m``)
@@ -55,9 +94,9 @@ def _valid_oaconvolve(Q, T, chunk_size):
     N = chunk_size + m - 1
     chunk_convs = c2r(
         False,
-        r2c(True, chunks, n=N, axis=1) * r2c(True, Q, n=N),
+        r2c(True, chunks, n=N, axis=-1) * r2c(True, Q, n=N),
         n=N,
-        axis=1,
+        axis=-1,
     )  # shape: (num_chunks, N)
 
     out = np.zeros(next_divisble_n + m - 1, dtype=np.float64)
@@ -100,16 +139,19 @@ def _valid_convolve(Q, T, chunk_size=None):
     The valid convolution between ``Q`` and ``T`` is equivalent to
     the sliding dot product between Q[::-1] and T.
     """
+    m = len(Q)
     n = len(T)
     if chunk_size is None:
-        # TODO: Improve the dummy default
-        chunk_size = n // 2
+        N = _optimize_oa_cir_size(m, n)
+    else:
+        N = chunk_size + m - 1
 
-    if chunk_size < 1 or chunk_size >= n:
-        # No chunking: convolve Q with the whole of T at once
-        return pocketfft_r2c_c2r_sdp._valid_convolve(Q, T)
+    next_fast_n = next_fast_len(n, real=True)
+    if N < next_fast_n:
+        # ToDo: Maybe add check for approx cost ratio < 1.0
+        return _valid_oaconvolve(Q, T, N - (m - 1))
 
-    return _valid_oaconvolve(Q, T, chunk_size)
+    return pocketfft_r2c_c2r_sdp._valid_convolve(Q, T)
 
 
 def setup(Q, T):
