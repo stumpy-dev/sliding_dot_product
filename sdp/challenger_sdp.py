@@ -86,11 +86,19 @@ def _valid_oa_convolve(Q, T, chunk_size):
     T_padded[n:] = 0.0
     chunks = T_padded.reshape(num_chunks, chunk_size)
 
-    # Linear conv of a chunk (of length `chunk_size`) with Q (of length `m``)
-    # has length `N = chunk_size + m - 1`. An N-circular conv of that size equals
-    # the full linear convolution between the chunk and Q. The convolution between
-    # Q and each chunk is computed.
-
+    # Compute full convolution between each chunk and Q:
+    # The full linear conv between a chunk (of length `chunk_size`) and Q
+    # (of length `m``) has length `N = chunk_size + m - 1`. This can be
+    # computed via N-circular convolution, i.e.
+    # c2r(
+    #   False,
+    #   r2c(True, chunk, n=N) * r2c(True, Q, n=N)
+    # )
+    # Instead of performing the operation above for each chunk seperately,
+    # we can compute the RFFT of (padded) Q only once. Also, r2c accepts 2D
+    # array, so we can call it once for computing RFFT of each (padded) chunk
+    # c2r also accepts 2D array, which allows us to call it once when
+    # converting per-chunk convolution from frequency domain to time
     N = chunk_size + m - 1
     chunk_convs = c2r(
         False,
@@ -99,13 +107,14 @@ def _valid_oa_convolve(Q, T, chunk_size):
         axis=-1,
     )  # shape: (num_chunks, N)
 
+    # full convolution between Q and T_padded
     out = np.zeros(next_divisble_n + m - 1, dtype=np.float64)
     for i, chunk_conv in enumerate(chunk_convs):
         start = i * chunk_size
         out[start : start + N] += chunk_conv
 
-    # Keep only the "valid" part, where Q fully overlaps T (length n - m + 1).
-    # Anything at index >= n comes from the zero padding and is discarded.
+    # Keep only the "valid" part, where Q fully overlaps T (length: n - m + 1).
+    # Anything at index >= n involves the zero padding and is discarded.
     return out[m - 1 : n]
 
 
@@ -126,7 +135,8 @@ def _valid_convolve(Q, T, chunk_size=None):
 
     chunk_size : int, default None
         Number of elements of `T` in each chunk of the overlap-add method.
-        If None, `len(T) // 2` is used.
+        If `None` (default), it will automatically be set to a
+        potentially-optimal value
 
     Returns
     -------
@@ -137,7 +147,9 @@ def _valid_convolve(Q, T, chunk_size=None):
     Notes
     -----
     The valid convolution between ``Q`` and ``T`` is equivalent to
-    the sliding dot product between Q[::-1] and T.
+    the sliding dot product between Q[::-1] and T. So, similarly,
+    to calculate the sliding dot product between Q and T, one can
+    calculate the valid convolution between Q[::-1] and T.
     """
     m = len(Q)
     n = len(T)
