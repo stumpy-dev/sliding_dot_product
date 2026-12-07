@@ -48,7 +48,7 @@ def _optimize_oa_cir_size(m, n):
     return next_fast_len(math.ceil(n / n_chunks) + (m - 1), real=True)
 
 
-def _valid_oaconvolve(Q, T, chunk_size):
+def _valid_oa_convolve(Q, T, chunk_size):
     """
     Compute the valid convolution between Q and T using the overlap-add method.
 
@@ -149,7 +149,7 @@ def _valid_convolve(Q, T, chunk_size=None):
     next_fast_n = next_fast_len(n, real=True)
     if N < next_fast_n:
         # ToDo: Maybe add check for approx cost ratio < 1.0
-        return _valid_oaconvolve(Q, T, N - (m - 1))
+        return _valid_oa_convolve(Q, T, N - (m - 1))
 
     return pocketfft_r2c_c2r_sdp._valid_convolve(Q, T)
 
