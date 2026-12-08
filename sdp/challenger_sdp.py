@@ -138,31 +138,32 @@ def _optimize_oa_cir_size(m, n):
     The operation cost of RFFT on array of length N is
     (N/4) * log2(N) when N is exact power of two, the algorithm
     is radix-two cooley-turkey, and only the number of complex
-    mulitplication is taken into account.
-
-    The cost of overlap-add is:
+    mulitplication is taken into account. Therefore, the cost of
+    overlap-add is:
+    
     c_oa = (N/4) * log2(N) + num_chunks * ((N/4) * log2(N) + N/2 + (N/4) * log2(N))
     where num_chunks is ceil(n / (N - (m-1)))
 
-    When num_chunks is large, the one-time cost of RFFT for Q can be considered to
-    be negligible, and the ceil operator can be ignored. Therefore:
+    When num_chunks is large, the one-time cost of RFFT for Q can be ignore,
+    and the ceil operator can be relaxed. Therefore:
 
     c_oa = (n / (N - m + 1)) * N/2 * (log2(N) + 1)
 
     So, to minimize c_oa, one needs to find the optimal solution that
-    minimizes (1/(N-m+1)) * N * (log2(N) + 1)
+    minimizes `(1/(N-m+1)) * N * (log2(N) + 1)`. Note that the constant
+    factors "n" and "1/2" has no impact on the optimal value of N. 
 
-    Note that the constant factors "n" and "1/2" has no impact on the
-    optimal value of N. Hence,
+    Objective: 
+    Min f(N), where f(N) = N * (log2(N) + 1) / (N - m + 1)
 
-    Objective: Min f(N), where f(N) = N * (log2(N) + 1) / (N - m + 1)
-
-    Solve for d(f(N))/dN = 0
+    To find optimal solution, we can solve d(f(N))/dN = 0
     See:
     https://github.com/scipy/scipy/blob/54ef5423f2e4376230ec3bfda6912a07a50958e3/scipy/signal/_signaltools.py#L758-L809
 
     and that gives us:
-    N = -K*W(-1/(2*e*K)), where K=m-1 and W is lambert function (branch -1)
+    N = -K*W(-1/(2*e*K))
+    
+    where K=m-1 and W is lambert function (branch -1)
     """
     N = -(m - 1) * lambertw(-1 / (2 * (m - 1) * math.e), k=-1).real
     N = next_fast_len(math.ceil(N), real=True)
@@ -230,9 +231,9 @@ def _valid_oa_convolve(Q, T, chunk_size):
     # )
     # Instead of performing the operation above for each chunk seperately,
     # we can compute the RFFT of (padded) Q only once. Also, r2c accepts 2D
-    # array, so we can call it once for computing RFFT of each (padded) chunk
-    # c2r also accepts 2D array, which allows us to call it once when
-    # converting per-chunk convolution from frequency domain to time
+    # array, so we can call it once for computing serverl RFFTs, each for a
+    # (padded) chunk. c2r also accepts 2D array. So, it can be called once
+    # when converting per-chunk convolution from frequency to time domain
     N = chunk_size + m - 1
     chunk_convs = c2r(
         False,
@@ -254,10 +255,10 @@ def _valid_oa_convolve(Q, T, chunk_size):
 
 def _valid_convolve(Q, T, chunk_size=None):
     """
-    Compute the valid convolution between Q and T.
+    Compute the valid convolution between Q and T. 
 
-    The overlap-add method is used unless `chunk_size` is smaller than 1
-    or covers all of `T`, in which case no chunking is done.
+    When chunk_size is None (default), a potentially-optimal
+    value for `chunk_size` is computed for overlap-add. 
 
     Parameters
     ----------
@@ -277,13 +278,6 @@ def _valid_convolve(Q, T, chunk_size=None):
     out : numpy.ndarray
         The valid convolution between Q and T, of length
         `len(T) - len(Q) + 1`.
-
-    Notes
-    -----
-    The valid convolution between ``Q`` and ``T`` is equivalent to
-    the sliding dot product between Q[::-1] and T. So, similarly,
-    to calculate the sliding dot product between Q and T, one can
-    calculate the valid convolution between Q[::-1] and T.
     """
     m = len(Q)
     n = len(T)
@@ -335,8 +329,13 @@ def sliding_dot_product(Q, T, chunk_size=None):
             # Only one window, so the result is a single dot product
             return np.array([np.dot(Q, T)])
 
-        # Convolution is a flip-and-slide. So, flipping Q first turns the
-        # # convolution into a sliding dot product.
+        # Convolution can be seen as a FLIP-and-SLIDE prcess in time domain.
+        # So, to achieve the sliding dot product between Q and T,
+        # the convolution between Q[::-1] and T can be calculated instead.
+        # Note that the input to convolution is Q[::-1] (NOT Q) so that
+        # the "FLIP" part in the FLIP-and-SLIDE process changes it back to
+        # Q, and then the "SLIDE" part gives the sliding dot product
+        # between Q and T.
         return _valid_convolve(Q[::-1], T, chunk_size=chunk_size)
 
     except Exception as e:  # pragma: no cover
