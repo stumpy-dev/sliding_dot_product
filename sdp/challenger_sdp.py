@@ -48,9 +48,9 @@ def _approx_cost_convolve(N):
     * cost of mulitplying the two RFFTs
     * cost of using IRFFT to get outcome in time domain
 
-    When N is exact power of two, and the algorithm is raidx-two
-    cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication [1]. For real-valued array, RFFT can be used,
+    When N is exact power of two, and the algorithm is radix-two
+    cooley-turkey, FFT requires (N/2)*log2(N) number of complex
+    multiplications [1]. For real-valued array, RFFT can be used,
     and its cost is roughly half of the cost of FFT [2]. So, for RFFT
     (and similarly for IRFFT), the operation cost can be modeled as
     (N/4)*log2(N). It is also assumed that, when N is NOT exact power of two,
@@ -111,8 +111,8 @@ def _approx_cost_oa_convolve(N, num_chunks):
     their lengths become N.
 
     When N is exact power of two, and the algorithm is radix-two
-    cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication [1]. For real-valued array, RFFT can be used,
+    cooley-turkey, FFT requires (N/2)*log2(N) number of complex
+    multiplications [1]. For real-valued array, RFFT can be used,
     and its cost is roughly half of the cost of FFT [2]. so,
     the cost of RFFT (and similarly IRFFT) can be modeled as
     `(N/4)*log2(N)`.
@@ -359,7 +359,7 @@ def sliding_dot_product(Q, T, chunk_size=None):
     except Exception as e:  # pragma: no cover
         # Fallback
         msg = (
-            "scipy_oaconvolve is used because _valid_oa_convolve was "
+            "scipy_oaconvolve is used because _valid_oa_convolve "
             + f"failed with this error:\n{e}"
         )
         warnings.warn(msg, RuntimeWarning, stacklevel=2)
