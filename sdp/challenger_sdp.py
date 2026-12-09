@@ -15,7 +15,7 @@ except ModuleNotFoundError:  # pragma: no cover
 
 def _approx_cost_convolve(N):
     """
-    Returns an approximate cost of arithmatic operations
+    Returns an approximate cost of arithmetic operations
     required for calculating a N-circular convolution
 
     Paramters
@@ -27,7 +27,7 @@ def _approx_cost_convolve(N):
     Returns
     -------
     out : float
-        An approximate cost of arithmatic operations
+        An approximate cost of arithmetic operations
         required for calculating a N-circular convolution
 
     Notes
@@ -79,7 +79,7 @@ def _approx_cost_convolve(N):
 
 def _approx_cost_oa_convolve(N, num_chunks):
     """
-    Returns an approximate cost of arithmatic operations
+    Returns an approximate cost of arithmetic operations
     required for overlap-add where `num_chunks` numbers
     of N-circular convolution are required. See 'Notes'
     below for details.
@@ -360,7 +360,7 @@ def sliding_dot_product(Q, T, chunk_size=None):
         # Fallback
         msg = (
             "scipy_oaconvolve is used because _valid_oa_convolve was "
-            + f"failed with this error:\n{str(e)}"
+            + f"failed with this error:\n{e}"
         )
-        warnings.warn(msg)
+        warnings.warn(msg, RuntimeWarning, stacklevel=2)
         return scipy_oaconvolve_sdp.sliding_dot_product(Q, T)
