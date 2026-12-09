@@ -50,7 +50,7 @@ def _approx_cost_convolve(N):
 
     When N is exact power of two, and the algorithm is raidx-two
     cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication[1]. For real-valued array, RFFT can be used,
+    multiplication [1]. For real-valued array, RFFT can be used,
     and its cost is roughly half of the cost of FFT [2]. So, for RFFT
     (and similarly for IRFFT), the operation cost can be modeled as
     (N/4)*log2(N). It is also assumed that, when N is NOT exact power of two,
@@ -112,7 +112,7 @@ def _approx_cost_oa_convolve(N, num_chunks):
 
     When N is exact power of two, and the algorithm is radix-two
     cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication[1]. For real-valued array, RFFT can be used,
+    multiplication [1]. For real-valued array, RFFT can be used,
     and its cost is roughly half of the cost of FFT [2]. so,
     the cost of RFFT (and similarly IRFFT) can be modeled as
     `(N/4)*log2(N)`.
@@ -123,6 +123,16 @@ def _approx_cost_oa_convolve(N, num_chunks):
     * cost of computing RFFT for a chunk  --> (N/4)*log2(N)  # per chunk
     * cost of mulitplying the two RFFTs   --> N/2            # per chunk
     * cost of using IRFFT                 --> (N/4)*log2(N)  # per chunk
+
+    [1] Rowell, D. & Massachusetts Institute of Technology (2008).
+    Signal processing: continuous and discrete (Lecture 11).
+    MIT OpenCourseWare.
+    https://ocw.mit.edu/courses/2-161-signal-processing-continuous-and-discrete-fall-2008/19d7d8714e21683929fd97ead7e45e94_lecture_11.pdf
+
+    [2] H. Sorensen, D. Jones, M. Heideman and C. Burrus,
+    "Real-valued fast Fourier transform algorithms,"
+    in IEEE Transactions on Acoustics, Speech, and Signal Processing,
+    vol. 35, no. 6, pp. 849-863, June 1987, doi: 10.1109/TASSP.1987.1165220.
     """
     c = (N / 4) * math.log2(N)
 
@@ -149,8 +159,7 @@ def _optimize_oa_cir_size(m, n):
 
     Notes
     -----
-    The operation cost of RFFT on array of length N is
-    (N/4) * log2(N). The cost of overlap-add is as follows:
+    The cost of overlap-add is as follows (See Notes in _approx_cost_oa_convolve):
 
     c_oa = (N/4) * log2(N) + num_chunks * ((N/4) * log2(N) + (N/4) * log2(N) + N/2)
     where num_chunks is ceil(n / (N - (m-1))).
