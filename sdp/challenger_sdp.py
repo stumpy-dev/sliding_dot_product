@@ -15,63 +15,74 @@ except ModuleNotFoundError:  # pragma: no cover
 
 def _approx_cost_convolve(N):
     """
-    Returns an approximate of the operation cost
-    of N-circular convolution
+    Returns an approximate cost of arithmatic operations
+    required for calculating a N-circular convolution
 
     Paramters
     ---------
     N : int
-        The length of input and output arrays in circular convoltuion
+        The length of input and output arrays in
+        N-circular convoltuion
 
     Returns
     -------
     out : float
-        An approximate operation cost of N-circular convolution
+        An approximate cost of arithmatic operations
+        required for calculating a N-circular convolution
 
     Notes
     -----
-    The N-circular convolution can be computed as follows:
+    A single N-circular convolution between Q and T
+    can be computed as follows:
 
     IRFFT(
-        RFFT(padded Q)
-        * RFFT(padded T)
+        RFFT(Q')
+        * RFFT(T')
     )
-
-    Therefore, the operation cost consists of:
-    * cost of computing RFFT for Q
-    * cost of computing RFFT for T
+    where Q' and T', respectively, corresponds to
+    Q and T, each padded with 0s (if needed) till
+    their lengths become N. The airthmatic cost of
+    operation consists of the following items:
+    * cost of computing RFFT for Q'
+    * cost of computing RFFT for T'
     * cost of mulitplying the two RFFTs
-    * cost of using IRFFT to convert answer back to time domain
+    * cost of using IRFFT to get outcome in time domain
 
     When N is exact power of two, and the algorithm is raidx-two
     cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication. For real-valued array, RFFT can be used,
-    and its cost is roughly half of the cost of FFT [1]. So, for RFFT,
-    the operation cost can be modeled as (N/4)*log2(N). It is also
-    assumed that the operation cost of N-circular convolution when N is
-    NOT exact power of two can be estimated by the same model. The costs
-    are as follows:
+    multiplication[1]. For real-valued array, RFFT can be used,
+    and its cost is roughly half of the cost of FFT [2]. So, for RFFT
+    (and similarly for IRFFT), the operation cost can be modeled as
+    (N/4)*log2(N). It is also assumed that, when N is NOT exact power of two,
+    the operation cost of N-circular convolution can still be estimated by
+    the same model. The costs are as follows:
 
     * cost of computing RFFT for Q      --> (N/4)*log2(N)
     * cost of computing RFFT for T      --> (N/4)*log2(N)
     * cost of mulitplying the two RFFTs --> N/2
     * cost of using IRFFT               --> (N/4)*log2(N)
 
-    [1] H. Sorensen, D. Jones, M. Heideman and C. Burrus,
+    [1] Rowell, D. & Massachusetts Institute of Technology (2008).
+    Signal processing: continuous and discrete (Lecture 11).
+    MIT OpenCourseWare.
+    https://ocw.mit.edu/courses/2-161-signal-processing-continuous-and-discrete-fall-2008/19d7d8714e21683929fd97ead7e45e94_lecture_11.pdf
+
+    [2] H. Sorensen, D. Jones, M. Heideman and C. Burrus,
     "Real-valued fast Fourier transform algorithms,"
     in IEEE Transactions on Acoustics, Speech, and Signal Processing,
     vol. 35, no. 6, pp. 849-863, June 1987, doi: 10.1109/TASSP.1987.1165220.
     """
     c = (N / 4) * math.log2(N)
 
-    return 3 * c + N / 2
+    return c + (c + c + N / 2)
 
 
 def _approx_cost_oa_convolve(N, num_chunks):
     """
-    Returns an approximate of the operation cost
-    of overlap-add where the size of circular convolution
-    per chunk is `N`, and the number of chunks is `num_chunks`
+    Returns an approximate cost of arithmatic operations
+    required for overlap-add where `num_chunks` numbers
+    of N-circular convolution are required. See 'Notes'
+    below for details.
 
     Paramters
     ---------
@@ -91,28 +102,31 @@ def _approx_cost_oa_convolve(N, num_chunks):
     The N-circular convolution can be computed as follows:
 
     IRFFT(
-        RFFT(padded Q)
-        * RFFT(padded T)
+        RFFT(Q')
+        * RFFT(T')
     )
 
-    When N is exact power of two, and the algorithm is raidx-two
+    where Q' and T', respectively, corresponds to
+    Q and T, each padded with 0s (if needed) till
+    their lengths become N.
+
+    When N is exact power of two, and the algorithm is radix-two
     cooley-turkey, FFT requirse (N/2)*log2(N) number of complex
-    multiplication. For real-valued array, RFFT can be used,
-    and its cost is roughly half of the cost of FFT [1]. so,
+    multiplication[1]. For real-valued array, RFFT can be used,
+    and its cost is roughly half of the cost of FFT [2]. so,
     the cost of RFFT (and similarly IRFFT) can be modeled as
     `(N/4)*log2(N)`.
 
-    In overlap-add, several circular convolutions are computed,
-    one per chunk. So, the overlap-add operation consists of:
+    The overlap-add operation consists of:
 
-    * cost of computing RFFT for Q (once)           -->  (N/4)*log2(N)
-    * cost of computing RFFT for chunk (per chunk)  -->  (N/4)*log2(N)
-    * cost of mulitplying the two RFFTs (per chunk) -->  N/2
-    * cost of using IRFFT (per chunk)               -->  (N/4)*log2(N)
+    * cost of computing RFFT for Q        --> (N/4)*log2(N)  # once
+    * cost of computing RFFT for a chunk  --> (N/4)*log2(N)  # per chunk
+    * cost of mulitplying the two RFFTs   --> N/2            # per chunk
+    * cost of using IRFFT                 --> (N/4)*log2(N)  # per chunk
     """
     c = (N / 4) * math.log2(N)
 
-    return c + num_chunks * (2 * c + N / 2)
+    return c + num_chunks * (c + c + N / 2)
 
 
 def _optimize_oa_cir_size(m, n):
@@ -136,34 +150,29 @@ def _optimize_oa_cir_size(m, n):
     Notes
     -----
     The operation cost of RFFT on array of length N is
-    (N/4) * log2(N) when N is exact power of two, the algorithm
-    is radix-two cooley-turkey, and only the number of complex
-    mulitplication is taken into account. Therefore, the cost of
-    overlap-add is:
-    
-    c_oa = (N/4) * log2(N) + num_chunks * ((N/4) * log2(N) + N/2 + (N/4) * log2(N))
-    where num_chunks is ceil(n / (N - (m-1)))
+    (N/4) * log2(N). The cost of overlap-add is as follows:
 
-    When num_chunks is large, the one-time cost of RFFT for Q can be ignore,
+    c_oa = (N/4) * log2(N) + num_chunks * ((N/4) * log2(N) + (N/4) * log2(N) + N/2)
+    where num_chunks is ceil(n / (N - (m-1))).
+
+    When num_chunks is large, the one-time cost of RFFT for Q can be ignored,
     and the ceil operator can be relaxed. Therefore:
 
-    c_oa = (n / (N - m + 1)) * N/2 * (log2(N) + 1)
+    c_oa = (n / (N - m + 1)) * N/2 * (log2(N) + 1)  # simplified equation
 
     So, to minimize c_oa, one needs to find the optimal solution that
     minimizes `(1/(N-m+1)) * N * (log2(N) + 1)`. Note that the constant
-    factors "n" and "1/2" has no impact on the optimal value of N. 
+    factors "n" and "1/2" have no impact on the optimal value of N.
 
-    Objective: 
+    Objective:
     Min f(N), where f(N) = N * (log2(N) + 1) / (N - m + 1)
 
     To find optimal solution, we can solve d(f(N))/dN = 0
     See:
     https://github.com/scipy/scipy/blob/54ef5423f2e4376230ec3bfda6912a07a50958e3/scipy/signal/_signaltools.py#L758-L809
 
-    and that gives us:
-    N = -K*W(-1/(2*e*K))
-    
-    where K=m-1 and W is lambert function (branch -1)
+    and that gives us `N = -K*W(-1/(2*e*K))`, where K=m-1
+    and W is lambert function (branch -1)
     """
     N = -(m - 1) * lambertw(-1 / (2 * (m - 1) * math.e), k=-1).real
     N = next_fast_len(math.ceil(N), real=True)
@@ -255,10 +264,10 @@ def _valid_oa_convolve(Q, T, chunk_size):
 
 def _valid_convolve(Q, T, chunk_size=None):
     """
-    Compute the valid convolution between Q and T. 
+    Compute the valid convolution between Q and T.
 
     When chunk_size is None (default), a potentially-optimal
-    value for `chunk_size` is computed for overlap-add. 
+    value for `chunk_size` is computed for overlap-add.
 
     Parameters
     ----------
