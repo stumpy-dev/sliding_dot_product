@@ -16,19 +16,19 @@ except ModuleNotFoundError:  # pragma: no cover
 def _approx_cost_convolve(N):
     """
     Returns an approximate cost of arithmetic operations
-    required for calculating a N-circular convolution
+    required for calculating an N-circular convolution
 
-    Paramters
-    ---------
+    Parameters
+    ----------
     N : int
         The length of input and output arrays in
-        N-circular convoltuion
+        N-circular convolution
 
     Returns
     -------
     out : float
         An approximate cost of arithmetic operations
-        required for calculating a N-circular convolution
+        required for calculating an N-circular convolution
 
     Notes
     -----
@@ -39,17 +39,17 @@ def _approx_cost_convolve(N):
         RFFT(Q')
         * RFFT(T')
     )
-    where Q' and T', respectively, corresponds to
+    where Q' and T', respectively, correspond to
     Q and T, each padded with 0s (if needed) till
-    their lengths become N. The airthmatic cost of
+    their lengths become N. The arithmetic cost of
     operation consists of the following items:
     * cost of computing RFFT for Q'
     * cost of computing RFFT for T'
-    * cost of mulitplying the two RFFTs
+    * cost of multiplying the two RFFTs
     * cost of using IRFFT to get outcome in time domain
 
     When N is exact power of two, and the algorithm is radix-two
-    cooley-turkey, FFT requires (N/2)*log2(N) number of complex
+    Cooley-Tukey, FFT requires (N/2)*log2(N) number of complex
     multiplications [1]. For real-valued array, RFFT can be used,
     and its cost is roughly half of the cost of FFT [2]. So, for RFFT
     (and similarly for IRFFT), the operation cost can be modeled as
@@ -59,7 +59,7 @@ def _approx_cost_convolve(N):
 
     * cost of computing RFFT for Q      --> (N/4)*log2(N)
     * cost of computing RFFT for T      --> (N/4)*log2(N)
-    * cost of mulitplying the two RFFTs --> N/2
+    * cost of multiplying the two RFFTs --> N/2
     * cost of using IRFFT               --> (N/4)*log2(N)
 
     [1] Rowell, D. & Massachusetts Institute of Technology (2008).
@@ -80,14 +80,14 @@ def _approx_cost_convolve(N):
 def _approx_cost_oa_convolve(N, num_chunks):
     """
     Returns an approximate cost of arithmetic operations
-    required for overlap-add where `num_chunks` numbers
-    of N-circular convolution are required. See 'Notes'
+    required for overlap-add where `num_chunks` N-circular
+    convolutions are required. See 'Notes'
     below for details.
 
-    Paramters
-    ---------
+    Parameters
+    ----------
     N : int
-        The length of input and output arrays in circular convoltuion
+        The length of input and output arrays in circular convolution
 
     num_chunks : int
         The number of chunks in overlap-add
@@ -106,14 +106,14 @@ def _approx_cost_oa_convolve(N, num_chunks):
         * RFFT(T')
     )
 
-    where Q' and T', respectively, corresponds to
+    where Q' and T', respectively, correspond to
     Q and T, each padded with 0s (if needed) till
     their lengths become N.
 
     When N is exact power of two, and the algorithm is radix-two
-    cooley-turkey, FFT requires (N/2)*log2(N) number of complex
+    Cooley-Tukey, FFT requires (N/2)*log2(N) number of complex
     multiplications [1]. For real-valued array, RFFT can be used,
-    and its cost is roughly half of the cost of FFT [2]. so,
+    and its cost is roughly half of the cost of FFT [2]. So,
     the cost of RFFT (and similarly IRFFT) can be modeled as
     `(N/4)*log2(N)`.
 
@@ -121,7 +121,7 @@ def _approx_cost_oa_convolve(N, num_chunks):
 
     * cost of computing RFFT for Q        --> (N/4)*log2(N)  # once
     * cost of computing RFFT for a chunk  --> (N/4)*log2(N)  # per chunk
-    * cost of mulitplying the two RFFTs   --> N/2            # per chunk
+    * cost of multiplying the two RFFTs   --> N/2            # per chunk
     * cost of using IRFFT                 --> (N/4)*log2(N)  # per chunk
 
     [1] Rowell, D. & Massachusetts Institute of Technology (2008).
@@ -181,7 +181,7 @@ def _optimize_oa_cir_size(m, n):
     https://github.com/scipy/scipy/blob/54ef5423f2e4376230ec3bfda6912a07a50958e3/scipy/signal/_signaltools.py#L758-L809
 
     and that gives us `N = -K*W(-1/(2*e*K))`, where K=m-1
-    and W is lambert function (branch -1)
+    and W is the Lambert W function (branch -1)
     """
     N = -(m - 1) * lambertw(-1 / (2 * (m - 1) * math.e), k=-1).real
     N = next_fast_len(math.ceil(N), real=True)
@@ -230,26 +230,27 @@ def _valid_oa_convolve(Q, T, chunk_size):
     m = len(Q)
     n = len(T)
     num_chunks = math.ceil(n / chunk_size)
-    next_divisble_n = num_chunks * chunk_size
+    next_divisbile_n = num_chunks * chunk_size
 
     # Zero-pad T so the last chunk is full-sized, then view it as
     # (num_chunks, chunk_size). This padding only makes the chunks equal-sized;
-    T_padded = np.empty(next_divisble_n, dtype=np.float64)
+    # it does not affect the result.
+    T_padded = np.empty(next_divisbile_n, dtype=np.float64)
     T_padded[:n] = T
     T_padded[n:] = 0.0
     chunks = T_padded.reshape(num_chunks, chunk_size)
 
     # Compute full convolution between each chunk and Q:
     # The full linear conv between a chunk (of length `chunk_size`) and Q
-    # (of length `m``) has length `N = chunk_size + m - 1`. This can be
+    # (of length `m`) has length `N = chunk_size + m - 1`. This can be
     # computed via N-circular convolution, i.e.
     # c2r(
     #   False,
     #   r2c(True, chunk, n=N) * r2c(True, Q, n=N)
     # )
-    # Instead of performing the operation above for each chunk seperately,
+    # Instead of performing the operation above for each chunk separately,
     # we can compute the RFFT of (padded) Q only once. Also, r2c accepts 2D
-    # array, so we can call it once for computing serverl RFFTs, each for a
+    # array, so we can call it once for computing several RFFTs, each for a
     # (padded) chunk. c2r also accepts 2D array. So, it can be called once
     # when converting per-chunk convolution from frequency to time domain
     N = chunk_size + m - 1
@@ -261,7 +262,7 @@ def _valid_oa_convolve(Q, T, chunk_size):
     )  # shape: (num_chunks, N)
 
     # full convolution between Q and T_padded
-    out = np.zeros(next_divisble_n + m - 1, dtype=np.float64)
+    out = np.zeros(next_divisbile_n + m - 1, dtype=np.float64)
     for i, chunk_conv in enumerate(chunk_convs):
         start = i * chunk_size
         out[start : start + N] += chunk_conv
@@ -347,7 +348,7 @@ def sliding_dot_product(Q, T, chunk_size=None):
             # Only one window, so the result is a single dot product
             return np.array([np.dot(Q, T)])
 
-        # Convolution can be seen as a FLIP-and-SLIDE prcess in time domain.
+        # Convolution can be seen as a FLIP-and-SLIDE process in time domain.
         # So, to achieve the sliding dot product between Q and T,
         # the convolution between Q[::-1] and T can be calculated instead.
         # Note that the input to convolution is Q[::-1] (NOT Q) so that
