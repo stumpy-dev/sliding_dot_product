@@ -213,7 +213,7 @@ def test_pyfftw_sdp_max_n():
 
 
 def test_oaconvolve_sdp():
-    from sdp.pocketfft_oaconvoe_sdp import sliding_dot_product
+    from sdp.pocketfft_oaconvolve_sdp import sliding_dot_product
 
     T = np.random.rand(2**10)
     Q = np.random.rand(2**8)
